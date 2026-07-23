@@ -1,0 +1,1327 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>賽博霓虹：2D 槍戰小遊戲 (Cyber Neon Shooter)</title>
+    <style>
+        /* ==========================================
+           1. 視覺核心風格與設計系統 (Modern Tech UI)
+           ========================================== */
+        :root {
+            --bg-color: #060913;
+            --panel-bg: rgba(15, 23, 42, 0.75);
+            --panel-border: rgba(56, 189, 248, 0.3);
+            --primary-neon: #00f3ff;
+            --secondary-neon: #ff0055;
+            --accent-gold: #ffb703;
+            --text-color: #f8fafc;
+            --font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+        }
+
+        body, html {
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: var(--bg-color);
+            font-family: var(--font-family);
+            color: var(--text-color);
+        }
+
+        #game-container {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        canvas {
+            display: block;
+            background: radial-gradient(circle at center, #0c1427 0%, #04070d 100%);
+            box-shadow: 0 0 50px rgba(0, 243, 255, 0.15);
+        }
+
+        /* UI 通用樣式 - 科技感玻璃擬物 UI (Glassmorphism) */
+        .ui-panel {
+            position: absolute;
+            background: var(--panel-bg);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid var(--panel-border);
+            border-radius: 12px;
+            box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.5),
+                        inset 0 0 15px rgba(56, 189, 248, 0.1);
+        }
+
+        /* 抬頭顯示器 (HUD) */
+        #hud {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            right: 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            pointer-events: none;
+            padding: 15px 25px;
+            z-index: 10;
+        }
+
+        .hud-group {
+            display: flex;
+            align-items: center;
+            gap: 20px;
+        }
+
+        .stat-box {
+            display: flex;
+            flex-direction: column;
+        }
+
+        .stat-label {
+            font-size: 11px;
+            letter-spacing: 2px;
+            color: #94a3b8;
+            text-transform: uppercase;
+        }
+
+        .stat-value {
+            font-size: 24px;
+            font-weight: 800;
+            color: #ffffff;
+            text-shadow: 0 0 10px rgba(0, 243, 255, 0.5);
+        }
+
+        .stat-value.neon-pink {
+            color: var(--secondary-neon);
+            text-shadow: 0 0 10px rgba(255, 0, 85, 0.5);
+        }
+
+        /* 血條容器 */
+        .health-bar-container {
+            width: 220px;
+            height: 18px;
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 9px;
+            overflow: hidden;
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            position: relative;
+            margin-top: 4px;
+        }
+
+        #health-bar-fill {
+            height: 100%;
+            width: 100%;
+            background: linear-gradient(90deg, #ff0055, #ff5500, #00f3ff);
+            transition: width 0.2s ease-out;
+            box-shadow: 0 0 10px var(--primary-neon);
+        }
+
+        #buff-list {
+            display: flex;
+            gap: 8px;
+            margin-top: 5px;
+        }
+
+        .buff-tag {
+            font-size: 10px;
+            padding: 2px 8px;
+            border-radius: 4px;
+            background: rgba(0, 243, 255, 0.2);
+            border: 1px solid var(--primary-neon);
+            color: var(--primary-neon);
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            animation: pulse 1.5s infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+
+        /* 選單與遮罩 Overlay */
+        .overlay-screen {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            background: rgba(4, 7, 13, 0.85);
+            backdrop-filter: blur(8px);
+            z-index: 20;
+            transition: opacity 0.3s ease;
+        }
+
+        .hidden {
+            display: none !important;
+        }
+
+        .menu-card {
+            width: 420px;
+            padding: 40px;
+            text-align: center;
+        }
+
+        .menu-title {
+            font-size: 38px;
+            font-weight: 900;
+            letter-spacing: 4px;
+            margin-bottom: 10px;
+            background: linear-gradient(135deg, var(--primary-neon), #ffffff, var(--secondary-neon));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            text-shadow: 0 0 20px rgba(0, 243, 255, 0.4);
+        }
+
+        .menu-subtitle {
+            font-size: 13px;
+            color: #94a3b8;
+            letter-spacing: 2px;
+            margin-bottom: 30px;
+        }
+
+        .btn {
+            width: 100%;
+            padding: 14px 28px;
+            font-size: 16px;
+            font-weight: 700;
+            letter-spacing: 2px;
+            color: #ffffff;
+            background: linear-gradient(135deg, rgba(0, 243, 255, 0.2), rgba(255, 0, 85, 0.2));
+            border: 1px solid var(--primary-neon);
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            outline: none;
+            box-shadow: 0 0 15px rgba(0, 243, 255, 0.2);
+            margin-top: 15px;
+        }
+
+        .btn:hover {
+            background: linear-gradient(135deg, rgba(0, 243, 255, 0.4), rgba(255, 0, 85, 0.4));
+            box-shadow: 0 0 25px rgba(0, 243, 255, 0.6);
+            transform: translateY(-2px);
+        }
+
+        .btn:active {
+            transform: translateY(0);
+        }
+
+        .controls-guide {
+            margin-top: 25px;
+            padding-top: 20px;
+            border-top: 1px solid rgba(255, 255, 255, 0.1);
+            text-align: left;
+            font-size: 12px;
+            color: #94a3b8;
+            line-height: 1.8;
+        }
+
+        .controls-guide span {
+            color: var(--primary-neon);
+            font-weight: 700;
+        }
+
+        /* Boss 血條 Overlay */
+        #boss-hp-container {
+            position: absolute;
+            bottom: 30px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 500px;
+            padding: 10px 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            pointer-events: none;
+            z-index: 10;
+        }
+
+        #boss-hp-bar {
+            width: 100%;
+            height: 14px;
+            background: rgba(0, 0, 0, 0.6);
+            border-radius: 7px;
+            border: 1px solid var(--secondary-neon);
+            overflow: hidden;
+            margin-top: 5px;
+        }
+
+        #boss-hp-fill {
+            height: 100%;
+            width: 100%;
+            background: linear-gradient(90deg, #ff0055, #ff7700);
+            box-shadow: 0 0 15px var(--secondary-neon);
+            transition: width 0.1s linear;
+        }
+
+        /* 提示通知訊息 (Wave Notice) */
+        #announcement {
+            position: absolute;
+            top: 40%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            font-size: 48px;
+            font-weight: 900;
+            letter-spacing: 6px;
+            color: var(--primary-neon);
+            text-shadow: 0 0 30px var(--primary-neon);
+            pointer-events: none;
+            opacity: 0;
+            transition: opacity 0.5s ease, transform 0.5s ease;
+            z-index: 15;
+            text-align: center;
+        }
+
+        #announcement.show {
+            opacity: 1;
+            transform: translate(-50%, -50%) scale(1.1);
+        }
+    </style>
+</head>
+<body>
+
+    <div id="game-container">
+        <canvas id="gameCanvas"></canvas>
+
+        <!-- 抬頭顯示器 HUD -->
+        <div id="hud" class="ui-panel hidden">
+            <div class="hud-group">
+                <div class="stat-box">
+                    <div class="stat-label">生命值 Health</div>
+                    <div class="health-bar-container">
+                        <div id="health-bar-fill"></div>
+                    </div>
+                    <div id="buff-list"></div>
+                </div>
+            </div>
+
+            <div class="hud-group">
+                <div class="stat-box" style="text-align: center;">
+                    <div class="stat-label">目前波數 Wave</div>
+                    <div id="wave-val" class="stat-value neon-pink">1</div>
+                </div>
+            </div>
+
+            <div class="hud-group">
+                <div class="stat-box" style="text-align: right;">
+                    <div class="stat-label">目前分數 Score</div>
+                    <div id="score-val" class="stat-value">0</div>
+                </div>
+                <div class="stat-box" style="text-align: right;">
+                    <div class="stat-label">最高紀錄 High Score</div>
+                    <div id="highscore-val" class="stat-value">0</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 通用動態通知文字 -->
+        <div id="announcement">WAVE 1</div>
+
+        <!-- Boss 專用血條 -->
+        <div id="boss-hp-container" class="ui-panel hidden">
+            <div class="stat-label" style="color: var(--secondary-neon); font-size: 14px;">⚠️ WARNING: BOSS APPROACHING ⚠️</div>
+            <div id="boss-hp-bar">
+                <div id="boss-hp-fill"></div>
+            </div>
+        </div>
+
+        <!-- 開始選單畫面 -->
+        <div id="start-screen" class="overlay-screen">
+            <div class="menu-card ui-panel">
+                <div class="menu-title">CYBER NEON</div>
+                <div class="menu-subtitle">2D 賽博方塊生存戰</div>
+                <button id="start-btn" class="btn">開始遊戲 START</button>
+
+                <div class="controls-guide">
+                    <p><span>WASD</span>：控制角色四向移動</p>
+                    <p><span>滑鼠轉動</span>：瞄準方向</p>
+                    <p><span>滑鼠左鍵</span>：連續發射子彈</p>
+                    <p><span>P / ESC</span>：暫停 / 繼續遊戲</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- 暫停選單畫面 -->
+        <div id="pause-screen" class="overlay-screen hidden">
+            <div class="menu-card ui-panel">
+                <div class="menu-title">GAME PAUSED</div>
+                <div class="menu-subtitle">遊戲已暫停</div>
+                <button id="resume-btn" class="btn">繼續遊戲 RESUME</button>
+            </div>
+        </div>
+
+        <!-- 遊戲結束畫面 -->
+        <div id="gameover-screen" class="overlay-screen hidden">
+            <div class="menu-card ui-panel">
+                <div class="menu-title" style="background: linear-gradient(135deg, #ff0055, #ff5500); -webkit-background-clip: text;">SYSTEM OVERLOAD</div>
+                <div class="menu-subtitle">任務失敗 (Game Over)</div>
+                <div style="margin-bottom: 20px;">
+                    <div class="stat-label">最終分數 Final Score</div>
+                    <div id="final-score" class="stat-value" style="font-size: 36px;">0</div>
+                </div>
+                <button id="restart-btn" class="btn">重新開始 RESTART</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        /* ==========================================
+           2. 遊戲主邏輯與系統設計 (Engine & Gameplay)
+           ========================================== */
+
+        // --- 全局狀態與 DOM 元素存取 ---
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+
+        const hudEl = document.getElementById('hud');
+        const healthBarFill = document.getElementById('health-bar-fill');
+        const scoreValEl = document.getElementById('score-val');
+        const highscoreValEl = document.getElementById('highscore-val');
+        const waveValEl = document.getElementById('wave-val');
+        const buffListEl = document.getElementById('buff-list');
+
+        const announcementEl = document.getElementById('announcement');
+        const bossHpContainer = document.getElementById('boss-hp-container');
+        const bossHpFill = document.getElementById('boss-hp-fill');
+
+        const startScreen = document.getElementById('start-screen');
+        const pauseScreen = document.getElementById('pause-screen');
+        const gameoverScreen = document.getElementById('gameover-screen');
+        const finalScoreEl = document.getElementById('final-score');
+
+        const startBtn = document.getElementById('start-btn');
+        const resumeBtn = document.getElementById('resume-btn');
+        const restartBtn = document.getElementById('restart-btn');
+
+        // 遊戲狀態常數
+        const STATE_MENU = 'MENU';
+        const STATE_PLAYING = 'PLAYING';
+        const STATE_PAUSED = 'PAUSED';
+        const STATE_GAMEOVER = 'GAMEOVER';
+        let gameState = STATE_MENU;
+
+        // 全局遊戲屬性
+        let score = 0;
+        let highScore = parseInt(localStorage.getItem('cyber_shooter_highscore')) || 0;
+        let wave = 1;
+        let lastTime = 0;
+
+        // 畫面震動系統
+        let shakeDuration = 0;
+        let shakeMagnitude = 0;
+
+        // 鍵盤與滑鼠輸入狀態
+        const keys = { w: false, a: false, s: false, d: false };
+        const mouse = { x: 0, y: 0, isDown: false };
+
+        // 畫布尺寸自動響應與調整
+        function resizeCanvas() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        }
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+
+        // 顯示最高紀錄 initial
+        highscoreValEl.innerText = highScore;
+
+        // --- 輔助數學函式 ---
+        function randomRange(min, max) {
+            return Math.random() * (max - min) + min;
+        }
+
+        function getDistance(x1, y1, x2, y2) {
+            return Math.hypot(x2 - x1, y2 - y1);
+        }
+
+        function triggerScreenShake(duration = 0.2, magnitude = 6) {
+            shakeDuration = duration;
+            shakeMagnitude = magnitude;
+        }
+
+        function showAnnouncement(text, duration = 2000) {
+            announcementEl.innerText = text;
+            announcementEl.classList.add('show');
+            setTimeout(() => {
+                announcementEl.classList.remove('show');
+            }, duration);
+        }
+
+        /* ==========================================
+           3. 實體類別定義 (Entities)
+           ========================================== */
+
+        // --- 1. 玩家類別 Player ---
+        class Player {
+            constructor(x, y) {
+                this.x = x;
+                this.y = y;
+                this.radius = 18;
+                this.maxHp = 100;
+                this.hp = 100;
+                this.speed = 320; // 像素/秒
+                this.angle = 0;
+                
+                // 武器與射擊屬性
+                this.fireRate = 0.15; // 射擊間隔(秒)
+                this.fireTimer = 0;
+                
+                // Buff 狀態
+                this.buffs = {
+                    speedUpTimer: 0,     // 攻速提升
+                    doubleShotTimer: 0   // 雙重射擊
+                };
+
+                // 槍口火光閃爍計時
+                this.muzzleFlashTimer = 0;
+            }
+
+            update(dt) {
+                // 移動邏輯 (WASD)
+                let dx = 0;
+                let dy = 0;
+                if (keys.w) dy -= 1;
+                if (keys.s) dy += 1;
+                if (keys.a) dx -= 1;
+                if (keys.d) dx += 1;
+
+                // 向量歸一化
+                if (dx !== 0 && dy !== 0) {
+                    dx *= 0.7071;
+                    dy *= 0.7071;
+                }
+
+                this.x += dx * this.speed * dt;
+                this.y += dy * this.speed * dt;
+
+                // 邊界限制
+                this.x = Math.max(this.radius, Math.min(canvas.width - this.radius, this.x));
+                this.y = Math.max(this.radius, Math.min(canvas.height - this.radius, this.y));
+
+                // 瞄準角度更新
+                this.angle = Math.atan2(mouse.y - this.y, mouse.x - this.x);
+
+                // Buff 時間遞減
+                if (this.buffs.speedUpTimer > 0) this.buffs.speedUpTimer -= dt;
+                if (this.buffs.doubleShotTimer > 0) this.buffs.doubleShotTimer -= dt;
+
+                // 射擊邏輯
+                const currentFireInterval = this.buffs.speedUpTimer > 0 ? this.fireRate / 2 : this.fireRate;
+                this.fireTimer += dt;
+
+                if (mouse.isDown && this.fireTimer >= currentFireInterval) {
+                    this.shoot();
+                    this.fireTimer = 0;
+                }
+
+                if (this.muzzleFlashTimer > 0) {
+                    this.muzzleFlashTimer -= dt;
+                }
+
+                // 更新 UI 上的 Buff 標籤
+                this.updateBuffUI();
+            }
+
+            shoot() {
+                this.muzzleFlashTimer = 0.05; // 觸發槍口火焰
+                triggerScreenShake(0.05, 2); // 射擊微震
+
+                const muzzleDist = this.radius + 10;
+                const barrelX = this.x + Math.cos(this.angle) * muzzleDist;
+                const barrelY = this.y + Math.sin(this.angle) * muzzleDist;
+
+                if (this.buffs.doubleShotTimer > 0) {
+                    // 雙重射擊 (發射兩發夾角子彈)
+                    const offsetAngle = 0.15;
+                    projectiles.push(new Projectile(barrelX, barrelY, this.angle - offsetAngle, true));
+                    projectiles.push(new Projectile(barrelX, barrelY, this.angle + offsetAngle, true));
+                } else {
+                    // 標準單發射擊
+                    projectiles.push(new Projectile(barrelX, barrelY, this.angle, true));
+                }
+
+                // 產生槍口開火微粒
+                for (let i = 0; i < 4; i++) {
+                    particles.push(new Particle(
+                        barrelX, barrelY,
+                        this.angle + randomRange(-0.4, 0.4),
+                        randomRange(80, 200),
+                        '#00f3ff',
+                        randomRange(0.05, 0.15),
+                        randomRange(2, 4)
+                    ));
+                }
+            }
+
+            takeDamage(amount) {
+                this.hp -= amount;
+                triggerScreenShake(0.3, 10); // 受傷大震動
+
+                // 受傷血紅粒子
+                for (let i = 0; i < 12; i++) {
+                    particles.push(new Particle(
+                        this.x, this.y,
+                        randomRange(0, Math.PI * 2),
+                        randomRange(50, 180),
+                        '#ff0055',
+                        randomRange(0.2, 0.4),
+                        randomRange(3, 6)
+                    ));
+                }
+
+                if (this.hp <= 0) {
+                    this.hp = 0;
+                    gameOver();
+                }
+                this.updateHealthUI();
+            }
+
+            heal(amount) {
+                this.hp = Math.min(this.maxHp, this.hp + amount);
+                this.updateHealthUI();
+
+                // 治癒綠色光點特效
+                for (let i = 0; i < 15; i++) {
+                    particles.push(new Particle(
+                        this.x, this.y,
+                        randomRange(0, Math.PI * 2),
+                        randomRange(30, 100),
+                        '#00ffaa',
+                        randomRange(0.3, 0.6),
+                        randomRange(3, 5)
+                    ));
+                }
+            }
+
+            updateHealthUI() {
+                const percent = Math.max(0, (this.hp / this.maxHp) * 100);
+                healthBarFill.style.width = percent + '%';
+            }
+
+            updateBuffUI() {
+                buffListEl.innerHTML = '';
+                if (this.buffs.speedUpTimer > 0) {
+                    const tag = document.createElement('div');
+                    tag.className = 'buff-tag';
+                    tag.innerText = `急速 (RAPID) ${Math.ceil(this.buffs.speedUpTimer)}s`;
+                    buffListEl.appendChild(tag);
+                }
+                if (this.buffs.doubleShotTimer > 0) {
+                    const tag = document.createElement('div');
+                    tag.className = 'buff-tag';
+                    tag.innerText = `雙發 (DUAL) ${Math.ceil(this.buffs.doubleShotTimer)}s`;
+                    buffListEl.appendChild(tag);
+                }
+            }
+
+            draw() {
+                ctx.save();
+                ctx.translate(this.x, this.y);
+                ctx.rotate(this.angle);
+
+                // 繪製槍管
+                ctx.fillStyle = '#38bdf8';
+                ctx.fillRect(0, -4, 26, 8);
+
+                // 繪製槍口火焰 (Muzzle Flash)
+                if (this.muzzleFlashTimer > 0) {
+                    ctx.fillStyle = '#00f3ff';
+                    ctx.beginPath();
+                    ctx.arc(30, 0, randomRange(10, 16), 0, Math.PI * 2);
+                    ctx.fill();
+                }
+
+                // 繪製玩家主體 (賽博多邊形 / 圓形)
+                ctx.beginPath();
+                ctx.arc(0, 0, this.radius, 0, Math.PI * 2);
+                ctx.fillStyle = '#0f172a';
+                ctx.fill();
+                ctx.lineWidth = 3;
+                ctx.strokeStyle = '#00f3ff';
+                ctx.shadowColor = '#00f3ff';
+                ctx.shadowBlur = 12;
+                ctx.stroke();
+
+                // 核心發光點
+                ctx.beginPath();
+                ctx.arc(0, 0, this.radius * 0.4, 0, Math.PI * 2);
+                ctx.fillStyle = '#00f3ff';
+                ctx.fill();
+
+                ctx.restore();
+            }
+        }
+
+        // --- 2. 子彈類別 Projectile ---
+        class Projectile {
+            constructor(x, y, angle, isPlayer = true, color = '#00f3ff', speed = 800) {
+                this.x = x;
+                this.y = y;
+                this.angle = angle;
+                this.speed = speed;
+                this.radius = isPlayer ? 4 : 6;
+                this.isPlayer = isPlayer;
+                this.color = color;
+                this.markedForDeletion = false;
+                this.lifeTime = 2.5; // 秒
+            }
+
+            update(dt) {
+                this.x += Math.cos(this.angle) * this.speed * dt;
+                this.y += Math.sin(this.angle) * this.speed * dt;
+
+                this.lifeTime -= dt;
+                if (this.lifeTime <= 0 ||
+                    this.x < 0 || this.x > canvas.width ||
+                    this.y < 0 || this.y > canvas.height) {
+                    this.markedForDeletion = true;
+                }
+
+                // 子彈飛行尾跡
+                if (Math.random() < 0.6) {
+                    particles.push(new Particle(
+                        this.x, this.y,
+                        this.angle + Math.PI + randomRange(-0.2, 0.2),
+                        randomRange(10, 50),
+                        this.color,
+                        randomRange(0.08, 0.15),
+                        randomRange(1.5, 3)
+                    ));
+                }
+            }
+
+            draw() {
+                ctx.save();
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+                ctx.fillStyle = this.color;
+                ctx.shadowColor = this.color;
+                ctx.shadowBlur = 10;
+                ctx.fill();
+                ctx.restore();
+            }
+        }
+
+        // --- 3. 敵人類別 Enemy ---
+        class Enemy {
+            constructor(x, y, type = 'STANDARD') {
+                this.x = x;
+                this.y = y;
+                this.type = type;
+                this.markedForDeletion = false;
+
+                // 依敵人類型配置屬性
+                switch (type) {
+                    case 'FAST': // 快速突襲型
+                        this.radius = 14;
+                        this.speed = 220;
+                        this.hp = 25;
+                        this.maxHp = 25;
+                        this.color = '#e11d48';
+                        this.scoreValue = 150;
+                        this.damage = 10;
+                        break;
+                    case 'TANK': // 裝甲重型
+                        this.radius = 32;
+                        this.speed = 85;
+                        this.hp = 160;
+                        this.maxHp = 160;
+                        this.color = '#a855f7';
+                        this.scoreValue = 300;
+                        this.damage = 25;
+                        break;
+                    case 'BOSS': // 波數 Boss
+                        this.radius = 55;
+                        this.speed = 60;
+                        this.hp = 1200 + wave * 300;
+                        this.maxHp = this.hp;
+                        this.color = '#ff0055';
+                        this.scoreValue = 2000;
+                        this.damage = 35;
+                        this.shootTimer = 0;
+                        this.shootInterval = 1.2;
+                        break;
+                    case 'STANDARD': // 標準型
+                    default:
+                        this.radius = 20;
+                        this.speed = 130;
+                        this.hp = 50;
+                        this.maxHp = 50;
+                        this.color = '#f59e0b';
+                        this.scoreValue = 100;
+                        this.damage = 15;
+                        break;
+                }
+            }
+
+            update(dt, player) {
+                // 追蹤玩家
+                const angle = Math.atan2(player.y - this.y, player.x - this.x);
+                this.x += Math.cos(angle) * this.speed * dt;
+                this.y += Math.sin(angle) * this.speed * dt;
+
+                // Boss 特殊攻擊邏輯 (發射環狀/彈幕子彈)
+                if (this.type === 'BOSS') {
+                    this.shootTimer += dt;
+                    if (this.shootTimer >= this.shootInterval) {
+                        this.shootTimer = 0;
+                        this.bossShoot(player);
+                    }
+                    // 更新 Boss 專用 UI 血條
+                    const percent = Math.max(0, (this.hp / this.maxHp) * 100);
+                    bossHpFill.style.width = percent + '%';
+                }
+            }
+
+            bossShoot(player) {
+                // 發射環狀子彈
+                const count = 12;
+                for (let i = 0; i < count; i++) {
+                    const bAngle = (Math.PI * 2 / count) * i;
+                    projectiles.push(new Projectile(this.x, this.y, bAngle, false, '#ff0055', 300));
+                }
+            }
+
+            takeDamage(amount) {
+                this.hp -= amount;
+                
+                // 受擊粒子反饋
+                for (let i = 0; i < 4; i++) {
+                    particles.push(new Particle(
+                        this.x, this.y,
+                        randomRange(0, Math.PI * 2),
+                        randomRange(40, 120),
+                        this.color,
+                        randomRange(0.1, 0.25),
+                        randomRange(2, 4)
+                    ));
+                }
+
+                if (this.hp <= 0) {
+                    this.markedForDeletion = true;
+                    this.onDeath();
+                }
+            }
+
+            onDeath() {
+                score += this.scoreValue;
+                scoreValEl.innerText = score;
+                if (score > highScore) {
+                    highScore = score;
+                    highscoreValEl.innerText = highScore;
+                    localStorage.setItem('cyber_shooter_highscore', highScore);
+                }
+
+                // 巨型死亡爆炸
+                const particleCount = this.type === 'BOSS' ? 80 : (this.type === 'TANK' ? 30 : 15);
+                triggerScreenShake(this.type === 'BOSS' ? 0.5 : 0.15, this.type === 'BOSS' ? 15 : 5);
+
+                for (let i = 0; i < particleCount; i++) {
+                    particles.push(new Particle(
+                        this.x, this.y,
+                        randomRange(0, Math.PI * 2),
+                        randomRange(50, randomRange(100, 300)),
+                        this.color,
+                        randomRange(0.3, 0.8),
+                        randomRange(3, 7)
+                    ));
+                }
+
+                // 掉落道具判定 (15% 概率，Boss 100% 掉落 2 個)
+                if (this.type === 'BOSS') {
+                    items.push(new Item(this.x - 20, this.y, 'HEAL'));
+                    items.push(new Item(this.x + 20, this.y, Math.random() < 0.5 ? 'SPEED' : 'DOUBLE'));
+                } else if (Math.random() < 0.18) {
+                    const types = ['HEAL', 'SPEED', 'DOUBLE'];
+                    const picked = types[Math.floor(Math.random() * types.length)];
+                    items.push(new Item(this.x, this.y, picked));
+                }
+            }
+
+            draw() {
+                ctx.save();
+                ctx.translate(this.x, this.y);
+
+                // 畫主體外框與發光
+                ctx.beginPath();
+                ctx.arc(0, 0, this.radius, 0, Math.PI * 2);
+                ctx.fillStyle = '#0f172a';
+                ctx.fill();
+                ctx.lineWidth = 3;
+                ctx.strokeStyle = this.color;
+                ctx.shadowColor = this.color;
+                ctx.shadowBlur = 10;
+                ctx.stroke();
+
+                // 繪製內部科技感幾何紋路
+                ctx.beginPath();
+                ctx.arc(0, 0, this.radius * 0.5, 0, Math.PI * 2);
+                ctx.fillStyle = this.color;
+                ctx.fill();
+
+                // 非 Boss 的小血條 (有受傷才顯示)
+                if (this.hp < this.maxHp && this.type !== 'BOSS') {
+                    const barW = this.radius * 2;
+                    const barH = 4;
+                    const hpPercent = Math.max(0, this.hp / this.maxHp);
+                    ctx.fillStyle = 'rgba(0,0,0,0.6)';
+                    ctx.fillRect(-barW / 2, -this.radius - 10, barW, barH);
+                    ctx.fillStyle = this.color;
+                    ctx.fillRect(-barW / 2, -this.radius - 10, barW * hpPercent, barH);
+                }
+
+                ctx.restore();
+            }
+        }
+
+        // --- 4. 掉落物/道具類別 Item ---
+        class Item {
+            constructor(x, y, type) {
+                this.x = x;
+                this.y = y;
+                this.type = type; // 'HEAL', 'SPEED', 'DOUBLE'
+                this.radius = 12;
+                this.markedForDeletion = false;
+                this.floatTimer = 0;
+
+                switch (type) {
+                    case 'HEAL':
+                        this.color = '#00ffaa';
+                        this.label = '+HP';
+                        break;
+                    case 'SPEED':
+                        this.color = '#ffb703';
+                        this.label = 'SPD';
+                        break;
+                    case 'DOUBLE':
+                        this.color = '#00f3ff';
+                        this.label = 'DUAL';
+                        break;
+                }
+            }
+
+            update(dt) {
+                this.floatTimer += dt * 3;
+            }
+
+            applyEffect(player) {
+                if (this.type === 'HEAL') {
+                    player.heal(30);
+                } else if (this.type === 'SPEED') {
+                    player.buffs.speedUpTimer = 8; // 8秒急速
+                } else if (this.type === 'DOUBLE') {
+                    player.buffs.doubleShotTimer = 10; // 10秒雙發
+                }
+                this.markedForDeletion = true;
+            }
+
+            draw() {
+                const offsetY = Math.sin(this.floatTimer) * 4;
+                ctx.save();
+                ctx.translate(this.x, this.y + offsetY);
+
+                ctx.beginPath();
+                ctx.arc(0, 0, this.radius, 0, Math.PI * 2);
+                ctx.fillStyle = 'rgba(15, 23, 42, 0.8)';
+                ctx.fill();
+                ctx.lineWidth = 2;
+                ctx.strokeStyle = this.color;
+                ctx.shadowColor = this.color;
+                ctx.shadowBlur = 12;
+                ctx.stroke();
+
+                ctx.fillStyle = this.color;
+                ctx.font = 'bold 9px ' + 'sans-serif';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(this.label, 0, 0);
+
+                ctx.restore();
+            }
+        }
+
+        // --- 5. 粒子系統 Particle ---
+        class Particle {
+            constructor(x, y, angle, speed, color, lifeTime, size = 3) {
+                this.x = x;
+                this.y = y;
+                this.vx = Math.cos(angle) * speed;
+                this.vy = Math.sin(angle) * speed;
+                this.color = color;
+                this.maxLife = lifeTime;
+                this.life = lifeTime;
+                this.size = size;
+                this.markedForDeletion = false;
+            }
+
+            update(dt) {
+                this.x += this.vx * dt;
+                this.y += this.vy * dt;
+                this.vx *= 0.95; // 模擬阻力
+                this.vy *= 0.95;
+
+                this.life -= dt;
+                if (this.life <= 0) {
+                    this.markedForDeletion = true;
+                }
+            }
+
+            draw() {
+                const alpha = Math.max(0, this.life / this.maxLife);
+                ctx.save();
+                ctx.globalAlpha = alpha;
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+                ctx.fillStyle = this.color;
+                ctx.shadowColor = this.color;
+                ctx.shadowBlur = 6;
+                ctx.fill();
+                ctx.restore();
+            }
+        }
+
+        /* ==========================================
+           4. 遊戲總管與管理器 (Game Manager & Wave System)
+           ========================================== */
+
+        let player;
+        let projectiles = [];
+        let enemies = [];
+        let items = [];
+        let particles = [];
+
+        // 波數與生成控制
+        let enemiesToSpawn = 0;
+        let spawnInterval = 1.0; // 秒
+        let spawnTimer = 0;
+        let waveInProgress = false;
+        let bossActive = false;
+
+        function initGame() {
+            score = 0;
+            wave = 1;
+            scoreValEl.innerText = '0';
+            waveValEl.innerText = '1';
+            
+            projectiles = [];
+            enemies = [];
+            items = [];
+            particles = [];
+
+            player = new Player(canvas.width / 2, canvas.height / 2);
+            player.updateHealthUI();
+
+            bossHpContainer.classList.add('hidden');
+            bossActive = false;
+
+            startWave(wave);
+        }
+
+        function startWave(currentWave) {
+            waveInProgress = true;
+            waveValEl.innerText = currentWave;
+            showAnnouncement(`WAVE ${currentWave}`);
+
+            // 波數強度設計
+            if (currentWave % 5 === 0) {
+                // 每 5 波出現 Boss 關卡
+                bossActive = true;
+                enemiesToSpawn = 0;
+                bossHpContainer.classList.remove('hidden');
+                
+                // 於畫布邊緣生成 Boss
+                const spawnPos = getRandomSpawnPosition();
+                enemies.push(new Enemy(spawnPos.x, spawnPos.y, 'BOSS'));
+            } else {
+                bossActive = false;
+                bossHpContainer.classList.add('hidden');
+                enemiesToSpawn = 6 + currentWave * 4;
+                spawnInterval = Math.max(0.3, 1.2 - currentWave * 0.08);
+            }
+        }
+
+        function getRandomSpawnPosition() {
+            // 讓敵人在螢幕邊界外生成
+            const padding = 40;
+            let x, y;
+            if (Math.random() < 0.5) {
+                x = Math.random() < 0.5 ? -padding : canvas.width + padding;
+                y = Math.random() * canvas.height;
+            } else {
+                x = Math.random() * canvas.width;
+                y = Math.random() < 0.5 ? -padding : canvas.height + padding;
+            }
+            return { x, y };
+        }
+
+        function spawnEnemyManager(dt) {
+            if (!waveInProgress || bossActive) return;
+
+            spawnTimer += dt;
+            if (spawnTimer >= spawnInterval && enemiesToSpawn > 0) {
+                spawnTimer = 0;
+                enemiesToSpawn--;
+
+                const pos = getRandomSpawnPosition();
+                
+                // 依據波數解鎖不同敵人群體
+                const rand = Math.random();
+                let type = 'STANDARD';
+                if (wave >= 2 && rand < 0.25) {
+                    type = 'FAST';
+                } else if (wave >= 3 && rand > 0.75) {
+                    type = 'TANK';
+                }
+
+                enemies.push(new Enemy(pos.x, pos.y, type));
+            }
+
+            // 當前波數清理完成判定
+            if (enemiesToSpawn === 0 && enemies.length === 0) {
+                waveInProgress = false;
+                wave++;
+                setTimeout(() => {
+                    if (gameState === STATE_PLAYING) {
+                        startWave(wave);
+                    }
+                }, 2000);
+            }
+        }
+
+        /* ==========================================
+           5. 碰撞檢測與更新迴圈 (Collisions & Main Loop)
+           ========================================== */
+
+        function handleCollisions() {
+            // 1. 玩家子彈 vs 敵人
+            projectiles.forEach(p => {
+                if (!p.isPlayer || p.markedForDeletion) return;
+                
+                enemies.forEach(e => {
+                    if (e.markedForDeletion) return;
+
+                    const dist = getDistance(p.x, p.y, e.x, e.y);
+                    if (dist < p.radius + e.radius) {
+                        p.markedForDeletion = true;
+                        e.takeDamage(25);
+                    }
+                });
+            });
+
+            // 2. 敵方子彈 vs 玩家
+            projectiles.forEach(p => {
+                if (p.isPlayer || p.markedForDeletion) return;
+
+                const dist = getDistance(p.x, p.y, player.x, player.y);
+                if (dist < p.radius + player.radius) {
+                    p.markedForDeletion = true;
+                    player.takeDamage(p.radius * 2); // 依子彈大小決定傷害
+                }
+            });
+
+            // 3. 敵人撞擊玩家
+            enemies.forEach(e => {
+                if (e.markedForDeletion) return;
+
+                const dist = getDistance(e.x, e.y, player.x, player.y);
+                if (dist < e.radius + player.radius) {
+                    player.takeDamage(e.damage);
+                    if (e.type !== 'BOSS') {
+                        e.takeDamage(999); // 普通敵人撞擊後銷毀
+                    }
+                }
+            });
+
+            // 4. 玩家拾取道具
+            items.forEach(it => {
+                if (it.markedForDeletion) return;
+
+                const dist = getDistance(it.x, it.y, player.x, player.y);
+                if (dist < it.radius + player.radius) {
+                    it.applyEffect(player);
+                }
+            });
+        }
+
+        function gameUpdate(dt) {
+            // 畫面震動遞減
+            if (shakeDuration > 0) {
+                shakeDuration -= dt;
+            }
+
+            player.update(dt);
+            spawnEnemyManager(dt);
+
+            // 更新所有陣列物件
+            projectiles.forEach(p => p.update(dt));
+            enemies.forEach(e => e.update(dt, player));
+            items.forEach(it => it.update(dt));
+            particles.forEach(pt => pt.update(dt));
+
+            handleCollisions();
+
+            // 清理標記刪除的物件
+            projectiles = projectiles.filter(p => !p.markedForDeletion);
+            enemies = enemies.filter(e => !e.markedForDeletion);
+            items = items.filter(it => !it.markedForDeletion);
+            particles = particles.filter(pt => !pt.markedForDeletion);
+
+            // 如果 Boss 被消滅，隱藏 Boss 血條
+            if (bossActive && !enemies.some(e => e.type === 'BOSS')) {
+                bossActive = false;
+                bossHpContainer.classList.add('hidden');
+            }
+        }
+
+        function gameRender() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            ctx.save();
+
+            // 套用畫面震動位移 (Screen Shake)
+            if (shakeDuration > 0) {
+                const offsetX = randomRange(-shakeMagnitude, shakeMagnitude);
+                const offsetY = randomRange(-shakeMagnitude, shakeMagnitude);
+                ctx.translate(offsetX, offsetY);
+            }
+
+            // 繪製背景網格 (賽博科技風 Grid)
+            drawGrid();
+
+            // 繪製遊戲實體
+            items.forEach(it => it.draw());
+            particles.forEach(pt => pt.draw());
+            projectiles.forEach(p => p.draw());
+            enemies.forEach(e => e.draw());
+            if (player && player.hp > 0) player.draw();
+
+            ctx.restore();
+        }
+
+        function drawGrid() {
+            ctx.strokeStyle = 'rgba(56, 189, 248, 0.04)';
+            ctx.lineWidth = 1;
+            const gridSize = 50;
+
+            for (let x = 0; x < canvas.width; x += gridSize) {
+                ctx.beginPath();
+                ctx.moveTo(x, 0);
+                ctx.lineTo(x, canvas.height);
+                ctx.stroke();
+            }
+            for (let y = 0; y < canvas.height; y += gridSize) {
+                ctx.beginPath();
+                ctx.moveTo(0, y);
+                ctx.lineTo(canvas.width, y);
+                ctx.stroke();
+            }
+        }
+
+        // --- 主 Loop ---
+        function gameLoop(timestamp) {
+            if (!lastTime) lastTime = timestamp;
+            const dt = Math.min((timestamp - lastTime) / 1000, 0.1); // 限制 dt 防止分頁切換大跳
+            lastTime = timestamp;
+
+            if (gameState === STATE_PLAYING) {
+                gameUpdate(dt);
+            }
+
+            gameRender();
+
+            requestAnimationFrame(gameLoop);
+        }
+
+        /* ==========================================
+           6. 流程控制與事件接聽 (State & Controls)
+           ========================================== */
+
+        function startGame() {
+            gameState = STATE_PLAYING;
+            startScreen.classList.add('hidden');
+            gameoverScreen.classList.add('hidden');
+            pauseScreen.classList.add('hidden');
+            hudEl.classList.remove('hidden');
+            initGame();
+        }
+
+        function togglePause() {
+            if (gameState === STATE_PLAYING) {
+                gameState = STATE_PAUSED;
+                pauseScreen.classList.remove('hidden');
+            } else if (gameState === STATE_PAUSED) {
+                gameState = STATE_PLAYING;
+                pauseScreen.classList.add('hidden');
+            }
+        }
+
+        function gameOver() {
+            gameState = STATE_GAMEOVER;
+            hudEl.classList.add('hidden');
+            bossHpContainer.classList.add('hidden');
+            finalScoreEl.innerText = score;
+            gameoverScreen.classList.remove('hidden');
+        }
+
+        // 鍵盤事件監聽
+        window.addEventListener('keydown', (e) => {
+            const key = e.key.toLowerCase();
+            if (key === 'w' || key === 'arrowup') keys.w = true;
+            if (key === 'a' || key === 'arrowleft') keys.a = true;
+            if (key === 's' || key === 'arrowdown') keys.s = true;
+            if (key === 'd' || key === 'arrowright') keys.d = true;
+
+            if (e.key === 'p' || e.key === 'P' || e.key === 'Escape') {
+                if (gameState === STATE_PLAYING || gameState === STATE_PAUSED) {
+                    togglePause();
+                }
+            }
+        });
+
+        window.addEventListener('keyup', (e) => {
+            const key = e.key.toLowerCase();
+            if (key === 'w' || key === 'arrowup') keys.w = false;
+            if (key === 'a' || key === 'arrowleft') keys.a = false;
+            if (key === 's' || key === 'arrowdown') keys.s = false;
+            if (key === 'd' || key === 'arrowright') keys.d = false;
+        });
+
+        // 滑鼠事件監聽
+        window.addEventListener('mousemove', (e) => {
+            mouse.x = e.clientX;
+            mouse.y = e.clientY;
+        });
+
+        window.addEventListener('mousedown', (e) => {
+            if (e.button === 0) mouse.isDown = true;
+        });
+
+        window.addEventListener('mouseup', (e) => {
+            if (e.button === 0) mouse.isDown = false;
+        });
+
+        // 按鈕點擊綁定
+        startBtn.addEventListener('click', startGame);
+        resumeBtn.addEventListener('click', togglePause);
+        restartBtn.addEventListener('click', startGame);
+
+        // 啟動繪製迴圈
+        requestAnimationFrame(gameLoop);
+    </script>
+</body>
+</html>
